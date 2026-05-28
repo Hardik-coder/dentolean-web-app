@@ -148,14 +148,7 @@ img {
 }
 
 .hero-overlay {
-  background:
-    linear-gradient(
-      180deg,
-      rgba(0, 0, 0, 0.1) 0%,
-      rgba(0, 0, 0, 0.18) 42%,
-      rgba(0, 0, 0, 0.78) 100%
-    ),
-    radial-gradient(circle at center, rgba(14, 44, 68, 0.08), rgba(0, 0, 0, 0.42));
+  background: transparent;
   inset: 0;
   position: absolute;
   z-index: 1;
@@ -239,7 +232,7 @@ p {
   justify-items: stretch;
   margin-left: auto;
   margin-right: auto;
-  margin-top: 10px;
+  margin-top: 22px;
   max-width: 112px;
 }
 
@@ -322,7 +315,7 @@ p {
 
 .product-visual {
   align-items: flex-start;
-  background: var(--brand);
+  background: #ededed;
   display: flex;
   height: 420px;
   justify-content: center;
