@@ -1,10 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import type { FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const whatsappUrl =
   "https://wa.me/919999999999?text=Hi%20Dentolean%2C%20I%20want%20to%20know%20more%20about%20the%20toothbrush.";
+const googleSheetEndpoint = process.env.NEXT_PUBLIC_GOOGLE_SCRIPT_URL;
 
 const navLinks = [
   { label: "Products", href: "#products" },
@@ -24,24 +26,56 @@ const variants = [
   {
     name: "Ocean Blue",
     label: "Featured",
+    productTitle: "Ocean Blue Toothbrush",
+    intro:
+      "The flagship Dentolean colorway, built to look sharp on your shelf and feel dependable in your hand.",
+    bullets: [
+      "Premium blue finish matched to Dentolean branding",
+      "Textured brush head for everyday cleaning coverage",
+      "Sculpted handle with a comfortable white thumb rest",
+    ],
     image: "/assets/toothbrush-blue.png",
     swatch: "#0e2c44",
   },
   {
     name: "Soft Gray",
     label: "Classic",
+    productTitle: "Soft Gray Toothbrush",
+    intro:
+      "A calm, minimal variant for anyone who likes a clean bathroom shelf and a quiet everyday routine.",
+    bullets: [
+      "Neutral gray body with a polished daily-use look",
+      "Comfortable handle profile for steady brushing",
+      "Easy to pair with modern bathroom accessories",
+    ],
     image: "/assets/toothbrush-gray.png",
     swatch: "#757575",
   },
   {
     name: "Fresh Green",
     label: "Fresh",
+    productTitle: "Fresh Green Toothbrush",
+    intro:
+      "A brighter colorway that brings a fresh, easy-to-identify feel to daily oral care.",
+    bullets: [
+      "Distinct green finish for quick family identification",
+      "Soft visual character for morning and night routines",
+      "Same Dentolean brush-head design in a fresh tone",
+    ],
     image: "/assets/toothbrush-green.png",
     swatch: "#27783a",
   },
   {
     name: "Bloom Pink",
     label: "Soft",
+    productTitle: "Bloom Pink Toothbrush",
+    intro:
+      "A warm, expressive variant with the same dependable Dentolean brushing experience.",
+    bullets: [
+      "Rich pink finish with a clean white thumb rest",
+      "Designed for comfortable everyday grip",
+      "A softer color choice without changing the function",
+    ],
     image: "/assets/toothbrush-pink.png",
     swatch: "#9c3150",
   },
@@ -104,16 +138,19 @@ const videos = [
     name: "Priya",
     title: "First-week routine",
     text: "Why Dentolean became her morning essential.",
+    src: "/assets/testimonial-demo.mp4",
   },
   {
     name: "Karan",
     title: "Grip and comfort",
     text: "A quick take on the handle and daily feel.",
+    src: "/assets/testimonial-demo.mp4",
   },
   {
     name: "Meera",
     title: "Family colors",
     text: "How the variants help keep brushes organized.",
+    src: "/assets/testimonial-demo.mp4",
   },
 ];
 
@@ -140,9 +177,203 @@ const faqs = [
   },
 ];
 
+type EnquiryFormProps = {
+  source: "Contact section" | "Popup";
+  onSuccess?: () => void;
+};
+
+type FormErrors = {
+  name?: string;
+  phone?: string;
+  submit?: string;
+};
+
+function EnquiryForm({ source, onSuccess }: EnquiryFormProps) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [message, setMessage] = useState("");
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [status, setStatus] = useState<"idle" | "submitting" | "success">(
+    "idle",
+  );
+
+  const validate = () => {
+    const nextErrors: FormErrors = {};
+    const trimmedName = name.trim();
+    const trimmedPhone = phone.trim();
+
+    if (!trimmedName) {
+      nextErrors.name = "Please enter your name.";
+    } else if (/\d/.test(trimmedName)) {
+      nextErrors.name = "Name cannot contain numbers.";
+    }
+
+    if (!/^\d{10}$/.test(trimmedPhone)) {
+      nextErrors.phone = "Contact number must be exactly 10 digits.";
+    }
+
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!validate()) {
+      return;
+    }
+
+    if (!googleSheetEndpoint) {
+      setErrors({
+        submit:
+          "Google Sheet connection is not configured yet. Add NEXT_PUBLIC_GOOGLE_SCRIPT_URL.",
+      });
+      return;
+    }
+
+    setStatus("submitting");
+    setErrors({});
+
+    const payload = new URLSearchParams({
+      name: name.trim(),
+      phone: phone.trim(),
+      message: message.trim(),
+      source,
+      submittedAt: new Date().toISOString(),
+    });
+
+    try {
+      await fetch(googleSheetEndpoint, {
+        method: "POST",
+        mode: "no-cors",
+        body: payload,
+      });
+
+      setName("");
+      setPhone("");
+      setMessage("");
+      setStatus("success");
+      window.alert("Enquiry submitted successfully.");
+      onSuccess?.();
+    } catch {
+      setStatus("idle");
+      setErrors({
+        submit: "Could not submit the enquiry. Please try again.",
+      });
+    }
+  };
+
+  return (
+    <form className="contact-form" noValidate onSubmit={handleSubmit}>
+      <label>
+        Name
+        <input
+          type="text"
+          name="name"
+          placeholder="Your name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          aria-invalid={Boolean(errors.name)}
+        />
+        {errors.name && <span className="field-error">{errors.name}</span>}
+      </label>
+      <label>
+        Contact
+        <input
+          type="tel"
+          inputMode="numeric"
+          maxLength={10}
+          name="phone"
+          placeholder="10 digit number"
+          value={phone}
+          onChange={(event) =>
+            setPhone(event.target.value.replace(/\D/g, "").slice(0, 10))
+          }
+          aria-invalid={Boolean(errors.phone)}
+        />
+        {errors.phone && <span className="field-error">{errors.phone}</span>}
+      </label>
+      <label>
+        Message
+        <textarea
+          name="message"
+          placeholder="I want to know more..."
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+        />
+      </label>
+      {errors.submit && <p className="form-message error">{errors.submit}</p>}
+      {status === "success" && (
+        <p className="form-message success">Enquiry submitted successfully.</p>
+      )}
+      <button
+        className="button secondary wide"
+        disabled={status === "submitting"}
+        type="submit"
+      >
+        {status === "submitting" ? "Submitting..." : "Submit Enquiry"}
+      </button>
+    </form>
+  );
+}
+
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeFaq, setActiveFaq] = useState(0);
+  const [activeVariantIndex, setActiveVariantIndex] = useState(0);
+  const [activeVideoIndex, setActiveVideoIndex] = useState(0);
+  const [unmutedVideoIndex, setUnmutedVideoIndex] = useState<number | null>(
+    null,
+  );
+  const [showInquiryPopup, setShowInquiryPopup] = useState(false);
+  const [popupDismissed, setPopupDismissed] = useState(false);
+  const productsRef = useRef<HTMLElement | null>(null);
+  const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
+  const activeVariant = variants[activeVariantIndex];
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveVariantIndex((current) => (current + 1) % variants.length);
+    }, 3200);
+
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    videoRefs.current.forEach((video, index) => {
+      if (!video) {
+        return;
+      }
+
+      video.muted = unmutedVideoIndex !== index;
+
+      if (index === activeVideoIndex) {
+        void video.play().catch(() => undefined);
+      } else {
+        video.pause();
+      }
+    });
+  }, [activeVideoIndex, unmutedVideoIndex]);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      if (popupDismissed || !productsRef.current) {
+        return;
+      }
+
+      const productBounds = productsRef.current.getBoundingClientRect();
+
+      if (productBounds.bottom <= window.innerHeight) {
+        setShowInquiryPopup(true);
+        setPopupDismissed(true);
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [popupDismissed]);
 
   return (
     <main>
@@ -203,43 +434,38 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="trust-strip" aria-label="Dentolean product highlights">
-        {trustBadges.map((badge) => (
-          <span key={badge}>{badge}</span>
-        ))}
-      </section>
 
-      <section id="products" className="section-shell featured-product">
+
+      <section
+        id="products"
+        className="section-shell featured-product"
+        ref={productsRef}
+      >
         <div className="section-heading">
           <p className="eyebrow">Featured product</p>
-          <h2>Dentolean Ocean Blue</h2>
-          <p>
-            The flagship toothbrush colorway, built to look sharp on your shelf
-            and feel dependable in your hand.
-          </p>
+          <h2>Dentolean {activeVariant.name}</h2>
+          <p>{activeVariant.intro}</p>
         </div>
 
         <div className="product-panel">
           <div className="product-visual">
             <Image
-              src="/assets/toothbrush-blue.png"
-              alt="Dentolean Ocean Blue toothbrush"
+              src={activeVariant.image}
+              alt={`Dentolean ${activeVariant.name} toothbrush`}
               width={300}
               height={1224}
+              key={activeVariant.image}
             />
           </div>
 
-          <div className="product-info">
+          <div className="product-info" key={activeVariant.name}>
             <div className="product-kicker">No checkout. Direct enquiry.</div>
-            <h3>Ocean Blue Toothbrush</h3>
-            <p>
-              A clean, ecommerce-style product experience that lets customers
-              inspect the brush, compare variants, and contact Dentolean quickly.
-            </p>
+            <h3>{activeVariant.productTitle}</h3>
+            <p>{activeVariant.intro}</p>
             <ul className="check-list">
-              <li>Textured brush head for everyday cleaning coverage</li>
-              <li>Sculpted handle with a comfortable white thumb rest</li>
-              <li>Premium blue finish matched to Dentolean branding</li>
+              {activeVariant.bullets.map((bullet) => (
+                <li key={bullet}>{bullet}</li>
+              ))}
             </ul>
             <a className="button primary wide" href={whatsappUrl}>
               Enquire Now
@@ -248,8 +474,17 @@ export default function Home() {
         </div>
 
         <div className="variant-row" aria-label="Dentolean toothbrush colors">
-          {variants.map((variant) => (
-            <article className="variant-card" key={variant.name}>
+          {variants.map((variant, index) => (
+            <button
+              className={
+                activeVariantIndex === index
+                  ? "variant-card active"
+                  : "variant-card"
+              }
+              key={variant.name}
+              type="button"
+              onClick={() => setActiveVariantIndex(index)}
+            >
               <div className="variant-image">
                 <Image
                   src={variant.image}
@@ -267,7 +502,7 @@ export default function Home() {
                 <h3>{variant.name}</h3>
                 <p>{variant.label}</p>
               </div>
-            </article>
+            </button>
           ))}
         </div>
       </section>
@@ -277,60 +512,78 @@ export default function Home() {
           <p className="eyebrow">Product features</p>
           <h2>Designed for the way people actually brush.</h2>
         </div>
-        <div className="feature-grid">
-          {features.map((feature) => (
-            <article className="feature-card" key={feature.title}>
-              <span className="feature-mark" aria-hidden="true" />
-              <h3>{feature.title}</h3>
-              <p>{feature.text}</p>
-            </article>
-          ))}
+        <div className="feature-marquee" aria-label="Dentolean product features">
+          <div className="feature-track">
+            {[0, 1].map((group) => (
+              <div
+                className="feature-set"
+                key={group}
+                aria-hidden={group === 1}
+              >
+                {features.map((feature) => (
+                  <article className="feature-card" key={feature.title}>
+                    <span className="feature-mark" aria-hidden="true" />
+                    <h3>{feature.title}</h3>
+                    <p>{feature.text}</p>
+                  </article>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
-      <section className="section-shell routine-section">
-        <div className="section-heading">
-          <p className="eyebrow">Daily routine</p>
-          <h2>Fits into every part of the day.</h2>
-        </div>
-        <div className="routine-row">
-          {routines.map((routine, index) => (
-            <article className="routine-card" key={routine}>
-              <span>0{index + 1}</span>
-              <h3>{routine}</h3>
-              <p>
-                A simple toothbrush experience for the small habits that keep
-                oral care consistent.
-              </p>
-            </article>
-          ))}
-        </div>
-      </section>
+
 
       <section id="testimonials" className="section-shell testimonials">
         <div className="section-heading">
           <p className="eyebrow">Testimonials</p>
           <h2>Built for confidence before the first enquiry.</h2>
         </div>
-        <div className="testimonial-grid">
-          {testimonials.map((testimonial) => (
-            <article className="testimonial-card" key={testimonial.name}>
-              <p>&quot;{testimonial.quote}&quot;</p>
-              <strong>{testimonial.name}</strong>
-            </article>
-          ))}
-        </div>
+
+
 
         <div className="video-row" aria-label="Swipeable video testimonials">
           {videos.map((video, index) => (
             <article className="video-card" key={video.name}>
-              <div className="play-button" aria-hidden="true">
-                <span />
-              </div>
-              <p>Video {index + 1}</p>
-              <h3>{video.title}</h3>
-              <span>{video.name}</span>
-              <small>{video.text}</small>
+              <video
+                loop
+                muted={unmutedVideoIndex !== index}
+                playsInline
+                preload="metadata"
+                ref={(element) => {
+                  videoRefs.current[index] = element;
+                }}
+                src={video.src}
+              />
+              <button
+                className="mute-button"
+                type="button"
+                aria-label={
+                  unmutedVideoIndex === index
+                    ? `Mute ${video.name}'s testimonial`
+                    : `Unmute ${video.name}'s testimonial`
+                }
+                onClick={() =>
+                  setUnmutedVideoIndex((current) => {
+                    setActiveVideoIndex(index);
+                    return current === index ? null : index;
+                  })
+                }
+              >
+                <Image
+                  src={
+                    unmutedVideoIndex === index
+                      ? "/assets/sound-on-white.png"
+                      : "/assets/sound-off-white.png"
+                  }
+                  alt=""
+                  aria-hidden="true"
+                  width={24}
+                  height={24}
+                  className="sound-icon"
+                />
+              </button>
             </article>
           ))}
         </div>
@@ -378,24 +631,38 @@ export default function Home() {
             Chat on WhatsApp
           </a>
         </div>
-        <form className="contact-form">
-          <label>
-            Name
-            <input type="text" name="name" placeholder="Your name" />
-          </label>
-          <label>
-            Phone
-            <input type="tel" name="phone" placeholder="Your phone number" />
-          </label>
-          <label>
-            Message
-            <textarea name="message" placeholder="I want to know more..." />
-          </label>
-          <button className="button secondary wide" type="button">
-            Submit Enquiry
-          </button>
-        </form>
+        <EnquiryForm source="Contact section" />
       </section>
+
+      {showInquiryPopup && (
+        <div className="popup-backdrop" role="presentation">
+          <section
+            aria-labelledby="popup-title"
+            aria-modal="true"
+            className="inquiry-popup"
+            role="dialog"
+          >
+            <button
+              aria-label="Close enquiry form"
+              className="popup-close"
+              type="button"
+              onClick={() => setShowInquiryPopup(false)}
+            >
+              x
+            </button>
+            <p className="eyebrow">Quick enquiry</p>
+            <h2 id="popup-title">Want details about Dentolean?</h2>
+            <p>
+              Leave your contact number and we will help with product details
+              and availability.
+            </p>
+            <EnquiryForm
+              source="Popup"
+              onSuccess={() => setShowInquiryPopup(false)}
+            />
+          </section>
+        </div>
+      )}
 
       <footer className="site-footer">
         <Image
